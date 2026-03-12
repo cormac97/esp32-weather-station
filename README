@@ -1,0 +1,95 @@
+# ESP32 Weather Station
+
+A desktop weather station built on an ESP32 with a 0.96" OLED display.
+Cycles through 4 animated screens showing indoor temperature, current 
+outside conditions, today's hourly rain forecast, and tomorrow's forecast.
+Pulls live weather data from the Open-Meteo API with no API key required.
+
+## Hardware
+
+- ESP32-D0WD-V3 (ESP32 Dev Module)
+- 0.96" yellow/blue OLED display (I2C — auto-detects 0x3C/0x3D)
+- Thermistor on GPIO 34 (indoor temperature)
+- USB powered — wall charger or power bank (~100–150mA draw)
+
+**Planned addition:** DHT11 for indoor humidity (restore points commented 
+in sketch)
+
+## Features
+
+- **4 animated screens** cycling every 10 seconds with slide-left transitions
+  - **Indoor** — thermometer graphic + calibrated indoor temperature
+  - **Now Outside** — animated weather graphic + current conditions + temperature
+  - **Today Rain** — animated rain cloud + hourly bar chart (up to 4 slots)
+  - **Tomorrow** — day name + animated weather graphic + hi/lo + rain chance
+- **Procedural animations** — rotating sun rays, bobbing cloud, diagonal rain 
+  streaks, drifting snowflakes, flashing lightning bolt, scrolling fog lines
+- **Live weather data** from Open-Meteo API (free, no key, HTTP)
+- **NTP time sync** with automatic Irish/EU DST handling
+- **Bluetooth Serial** for wireless debugging without a PC
+- Weather updates every 15 minutes, NTP re-sync hourly
+
+## Libraries Required
+
+- [Adafruit GFX Library](https://github.com/adafruit/Adafruit-GFX-Library)
+- [Adafruit SSD1306](https://github.com/adafruit/Adafruit_SSD1306)
+- [ArduinoJson](https://arduinojson.org/)
+- [NTPClient](https://github.com/arduino-libraries/NTPClient)
+
+Install all via Arduino IDE Library Manager.
+
+## Configuration
+
+At the top of the sketch, update these defines for your setup:
+```cpp
+// WiFi
+const char* ssid = "your_network_name";
+const char* password = "your_network_password";
+
+// Location
+#define LATITUDE  your_latitude
+#define LONGITUDE your_longitude
+
+// Indoor temperature calibration
+#define TEMP_OFFSET -2.7  // adjust to match a reference thermometer
+```
+
+## Partition Scheme
+
+The Bluetooth library requires extra flash. In Arduino IDE:
+
+**Tools → Partition Scheme → Huge APP (3MB No OTA/1MB SPIFFS)**
+
+## Uploading
+
+1. Install libraries above
+2. Set partition scheme as above
+3. Set board to **ESP32 Dev Module**
+4. Update WiFi credentials and location if needed
+5. Upload
+
+On first boot the display will show a startup screen while connecting 
+to WiFi and fetching initial weather data.
+
+## Animation Detail
+
+Each animated graphic is procedurally drawn — no bitmaps. 150ms per 
+frame, 12 frames per cycle (~6fps). Uses GFXcanvas1 for smooth 
+slide-left screen transitions.
+
+## What I Learned
+
+Building smooth animations on a memory-constrained OLED without 
+flickering was the main challenge — GFXcanvas1 off-screen rendering 
+solved it. Handling Irish DST correctly without a built-in timezone 
+library meant tracking the UTC offset manually and implementing the 
+EU rules from scratch. Getting reliable HTTP responses from the 
+Open-Meteo API required switching from HTTPS to HTTP due to SSL 
+overhead on the ESP32.
+
+<!-- Add photo here once available -->
+
+## Compatibility
+
+Built and tested on ESP32-D0WD-V3 revision 3. Should work on most 
+ESP32 Dev Module boards with a 0.96" SSD1306 OLED.
