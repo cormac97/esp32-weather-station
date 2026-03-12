@@ -2,7 +2,7 @@
  * ESP32 Weather Station v5
  * 0.96" Yellow/Blue OLED (128x64) + Thermistor + Open-Meteo + NTP
  *
- * SCREENS (10s each, slide-left transition):
+ * SCREENS (6s each, slide-left transition):
  *   1. Indoor      — thermometer icon + calibrated temp
  *   2. Now Outside — animated weather graphic (left) + temp + condition (right)
  *   3. Today       — animated rain cloud + hourly bar chart
@@ -62,7 +62,7 @@ const char* password = "your_network_password";
 #define SERIES_RESISTOR     10000
 #define TEMP_OFFSET         -2.7
 #define SCREEN_COUNT         4
-#define SCREEN_DELAY     10000UL
+#define SCREEN_DELAY      6000UL
 
 // ===================================================
 //   16x16 THERMOMETER BITMAP (indoor screen only)
@@ -417,9 +417,6 @@ void drawOutsideScreen() {
 // ===================================================
 void drawTodayScreen() {
   display.clearDisplay();
-  // Centre aligned header to avoid cloud overlap
-  display.setTextSize(1);
-  display.setTextColor(SSD1306_WHITE);
   drawHeader("TODAY - RAIN");
 
   if (!weather.valid || weather.hourlyCount == 0) {
@@ -428,16 +425,8 @@ void drawTodayScreen() {
     display.display(); return;
   }
 
-  // Mini animated rain cloud
-  display.fillRoundRect(96, 17, 28, 9, 3, SSD1306_WHITE);
-  for (int col = 0; col < 3; col++) {
-    int dropX = 100 + col * 8;
-    for (int drop = 0; drop < 3; drop++) {
-      int dropY = 28 + ((drop * 6 + animFrame * 3) % 18);
-      display.drawPixel(dropX, dropY, SSD1306_WHITE);
-      display.drawPixel(dropX, dropY + 1, SSD1306_WHITE);
-    }
-  }
+  // Animated rain graphic — top right of blue zone, sz=10 to fit neatly
+  drawAnimRain(112, 32, 10, animFrame);
 
   // Up to 4 hourly rows
   int rowsToShow = min(weather.hourlyCount, 4);
@@ -472,32 +461,35 @@ void drawTomorrowScreen() {
     display.display(); return;
   }
 
-  // Animated graphic — left 32px, slightly smaller sz=11 to leave text room
-  drawWeatherAnim(weather.tomorrowWeatherCode, 16, 39, 11, animFrame);
+  // Animated graphic — left 32px, smaller sz=9 to leave room for condition text below
+  drawWeatherAnim(weather.tomorrowWeatherCode, 16, 27, 9, animFrame);
 
-  // Condition
+  // Condition text — centred under graphic, left 32px column
   display.setTextSize(1);
   String desc = weatherDesc(weather.tomorrowWeatherCode);
   int16_t x1, y1; uint16_t w, h;
   display.getTextBounds(desc, 0, 0, &x1, &y1, &w, &h);
-  display.setCursor(SCREEN_WIDTH - w - 2, 18);
+  int descX = max(0, (32 - (int)w) / 2);   // Centre within left 32px, clamp to 0
+  display.setCursor(descX, 40);
   display.print(desc);
 
-  // Hi
-  display.setTextSize(1); display.setCursor(38, 28); display.print("Hi:");
-  display.setTextSize(2); display.setCursor(56, 25);
+  // Hi — right side, top
+  display.setTextSize(1); display.setCursor(36, 18); display.print("Hi:");
+  display.setTextSize(2); display.setCursor(54, 16);
   display.print(String(weather.tomorrowHigh, 0) + (char)247);
 
-  // Lo
-  display.setTextSize(1); display.setCursor(38, 42); display.print("Lo:");
-  display.setTextSize(2); display.setCursor(56, 39);
+  // Lo — right side, middle
+  display.setTextSize(1); display.setCursor(36, 33); display.print("Lo:");
+  display.setTextSize(2); display.setCursor(54, 31);
   display.print(String(weather.tomorrowLow, 0) + (char)247);
 
-  // Rain
+  // Divider
+  display.drawLine(36, 46, SCREEN_WIDTH - 2, 46, SSD1306_WHITE);
+
+  // Rain — right side, bottom
   display.setTextSize(1);
   String rainStr = "Rain: " + String((int)weather.tomorrowRainChance) + "%";
-  display.getTextBounds(rainStr, 0, 0, &x1, &y1, &w, &h);
-  display.setCursor(SCREEN_WIDTH - w - 2, 55);
+  display.setCursor(36, 50);
   display.print(rainStr);
 
   display.display();
@@ -575,10 +567,7 @@ void slideTransition(int nextScreen) {
       break;
     }
     case 2: {
-      canvasNew.setTextSize(1);
-      canvasNew.setCursor(2, 3); canvasNew.print("TODAY - RAIN");
-      canvasNew.drawLine(0, 15, SCREEN_WIDTH-1, 15, SSD1306_WHITE);
-      canvasNew.fillRoundRect(96, 2, 28, 9, 3, SSD1306_WHITE);
+      headerToCanvas("TODAY - RAIN");
       if (weather.valid) {
         int rowsToShow = min(weather.hourlyCount, 4);
         for (int i = 0; i < rowsToShow; i++) {
@@ -591,6 +580,7 @@ void slideTransition(int nextScreen) {
           canvasNew.setCursor(77, y); canvasNew.print(String((int)weather.hourlyRain[i])+"%");
         }
       }
+      // Note: animated rain graphic drawn live after transition
       break;
     }
     case 3: {
@@ -602,18 +592,20 @@ void slideTransition(int nextScreen) {
         String desc = weatherDesc(weather.tomorrowWeatherCode);
         int16_t x1,y1; uint16_t w,h;
         canvasNew.getTextBounds(desc, 0, 0, &x1, &y1, &w, &h);
-        canvasNew.setCursor(SCREEN_WIDTH-w-2, 18); canvasNew.print(desc);
-        canvasNew.setTextSize(1); canvasNew.setCursor(38, 28); canvasNew.print("Hi:");
-        canvasNew.setTextSize(2); canvasNew.setCursor(56, 25);
+        int descX = max(0, (32 - (int)w) / 2);
+        canvasNew.setCursor(descX, 40); canvasNew.print(desc);
+        canvasNew.setTextSize(1); canvasNew.setCursor(36, 18); canvasNew.print("Hi:");
+        canvasNew.setTextSize(2); canvasNew.setCursor(54, 16);
         canvasNew.print(String(weather.tomorrowHigh, 0)+(char)247);
-        canvasNew.setTextSize(1); canvasNew.setCursor(38, 42); canvasNew.print("Lo:");
-        canvasNew.setTextSize(2); canvasNew.setCursor(56, 39);
+        canvasNew.setTextSize(1); canvasNew.setCursor(36, 33); canvasNew.print("Lo:");
+        canvasNew.setTextSize(2); canvasNew.setCursor(54, 31);
         canvasNew.print(String(weather.tomorrowLow, 0)+(char)247);
+        canvasNew.drawLine(36, 46, SCREEN_WIDTH-2, 46, SSD1306_WHITE);
         canvasNew.setTextSize(1);
         String rainStr = "Rain: "+String((int)weather.tomorrowRainChance)+"%";
-        canvasNew.getTextBounds(rainStr, 0, 0, &x1, &y1, &w, &h);
-        canvasNew.setCursor(SCREEN_WIDTH-w-2, 55); canvasNew.print(rainStr);
+        canvasNew.setCursor(36, 50); canvasNew.print(rainStr);
       }
+      // Note: animated graphic drawn live after transition
       break;
     }
   }
