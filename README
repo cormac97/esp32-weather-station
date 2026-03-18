@@ -87,7 +87,7 @@ EU rules from scratch. Getting reliable HTTP responses from the
 Open-Meteo API required switching from HTTPS to HTTP due to SSL 
 overhead on the ESP32.
 
-<!-- Add photo here once available -->
+
 
 ## Compatibility
 
